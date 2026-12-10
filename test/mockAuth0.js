@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import express from 'express';
+import { addMockUniversalLogin } from './mockUniversalLogin.js';
 
 /**
  * In-memory stand-in for an Auth0 tenant + the demo platform callback endpoint.
@@ -28,6 +29,8 @@ export function createMockAuth0({
     })),
     connections: [{ id: 'con_1', name: 'Username-Password-Authentication', strategy: 'auth0' }],
     users: new Map(),
+    clients: new Map(),
+    enabledClients: {},
     callbacks: [],
     requests: [],
   };
@@ -36,6 +39,7 @@ export function createMockAuth0({
 
   const app = express();
   app.use(express.json());
+  addMockUniversalLogin(app, state);
 
   app.post('/oauth/token', (req, res) => {
     const { client_id, client_secret, grant_type, audience } = req.body;
@@ -177,6 +181,35 @@ export function createMockAuth0({
   });
   api.delete('/users/:id', (req, res) => {
     state.users.delete(req.params.id);
+    res.status(204).end();
+  });
+
+  api.get('/clients', (req, res) => {
+    const all = [...state.clients.values()].filter((c) => !req.query.app_type || c.app_type === req.query.app_type);
+    const perPage = Number(req.query.per_page) || 50;
+    const page = Number(req.query.page) || 0;
+    res.json(all.slice(page * perPage, (page + 1) * perPage));
+  });
+  api.post('/clients', (req, res) => {
+    const c = { client_id: `spa_${randomUUID().slice(0, 8)}`, ...req.body };
+    state.clients.set(c.client_id, c);
+    res.status(201).json(c);
+  });
+  api.patch('/clients/:id', (req, res) => {
+    const c = state.clients.get(req.params.id);
+    if (!c) return res.status(404).json({ message: 'not found' });
+    res.json(Object.assign(c, req.body));
+  });
+  api.delete('/clients/:id', (req, res) => {
+    state.clients.delete(req.params.id);
+    for (const set of Object.values(state.enabledClients)) set.delete(req.params.id);
+    res.status(204).end();
+  });
+  api.patch('/connections/:id/clients', (req, res) => {
+    if (!state.connections.some((c) => c.id === req.params.id)) return res.status(404).json({ message: 'not found' });
+    if (!Array.isArray(req.body) || req.body.length > 50) return res.status(400).json({ message: 'invalid body' });
+    const set = (state.enabledClients[req.params.id] ??= new Set());
+    for (const { client_id, status } of req.body) status ? set.add(client_id) : set.delete(client_id);
     res.status(204).end();
   });
 

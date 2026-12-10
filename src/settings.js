@@ -38,6 +38,7 @@ export function resolveSettings(payload) {
       security: s.features?.security !== false,
       stepUpMfa: s.features?.stepUpMfa !== false,
       personas: s.features?.personas !== false,
+      demoApp: s.features?.demoApp !== false,
     },
     mfa: {
       // "step-up": MFA only when the Action decides it's needed (risk / role / sensitive scope).

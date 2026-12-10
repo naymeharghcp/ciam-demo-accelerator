@@ -11,26 +11,43 @@ A technical seller picks a vertical (`finserv`, `retail`, `healthcare`, `generic
 | **Policy configuration** | OTP + passkey (WebAuthn platform) MFA factors, breached password detection (login + sign-up), brute-force protection, suspicious IP throttling |
 | **Adaptive step-up MFA** | A deployed and bound post-login **Action** that asks for MFA only for VIP/admin users, sensitive scopes (e.g. `transfer:funds`), app-requested MFA, or low-confidence risk. It adds an `mfa_reasons` claim so the demo can show *why* |
 | **Demo personas** | Seeded users (customer / VIP / admin) whose credentials and a short **demo script** are returned in `deploymentData` |
+| **Demo app + login URL** | A branded single-page app registered in the tenant (SPA client, persona connection enabled) and a ready-to-click `deploymentData.demoApp.loginUrl`. The app signs in with Authorization Code + PKCE, has a step-up button for the sensitive action, and shows whether MFA happened and why |
 
-`detach` removes what the component created (Action, binding, personas) and leaves the rest of the demo alone.
+`detach` removes what the component created (Action, binding, personas, demo app client) and leaves the rest of the demo alone.
+
+## The demo app (`/demo-app`)
+
+The component hosts a small vanilla-JS app at `/demo-app` (`public/`). The login URL carries everything it
+needs (`issuer`, `client_id`, brand name/colour, step-up scope), so one deployment of the component serves
+every demonstration. The seller's story:
+
+1. Open `demoApp.loginUrl` → branded page → **Log in** as the *customer* → no MFA, "No risk signals".
+2. Click **Perform "transfer funds" (step-up)** → MFA prompt → "Why: `scope:transfer:funds`".
+3. **Log out**, log in as the *VIP* → MFA straight away → "Why: `role:vip`".
+
+`PUBLIC_URL` must be where the seller's browser can reach the component, over `https` (or `localhost`,
+because PKCE needs `crypto.subtle`). The ID token is decoded for display only; a production app would
+validate it (e.g. with `auth0-spa-js`).
 
 ## Quick start (no Auth0 tenant needed)
 
 ```bash
 npm install
-npm test                 # 15 tests: webhook, idempotency, detach, pagination, retries, auth, Action logic
+npm test                 # 17 tests: webhook, idempotency, detach, demo-app login, pagination, retries, auth, Action logic
 
 npm run mock:auth0       # terminal 1: mock Auth0 tenant + callback receiver on :4000
 npm start                # terminal 2: component on :3000
 npm run demo:attach      # terminal 3: send the sample webhook -> HTTP 204
 curl localhost:4000/__state   # inspect what was configured
+# open the demoApp.loginUrl printed by terminal 1 - the mock has a Universal Login that runs
+# the deployed Action for real; any 6-digit code passes MFA
 npm run demo:detach
 ```
 
 ## Against a real Auth0 tenant
 
 ```bash
-npm start
+PUBLIC_URL=https://<where-this-component-is-reachable> npm start
 AUTH0_TOKEN_ENDPOINT=<tenant>.auth0.com/oauth/token \
 AUTH0_CLIENT_ID=... AUTH0_CLIENT_SECRET=... PRESET=retail \
 CALLBACK_URL=https://webhook.site/<id> \
@@ -44,7 +61,8 @@ read:branding update:branding create:branding update:tenant_settings
 read:prompts update:prompts
 update:guardian_factors update:mfa_policies update:attack_protection
 read:actions create:actions update:actions delete:actions
-read:connections read:users create:users update:users delete:users
+read:connections update:connections read:users create:users update:users delete:users
+read:clients create:clients update:clients delete:clients
 ```
 
 ## Webhook contract
@@ -72,7 +90,7 @@ Progress is sent to `event.callback` as `PATCH {state: update|finish|fail, messa
   "backgroundColor": "#06203f",
   "mfa": { "mode": "step-up", "stepUpRoles": ["vip","admin"], "stepUpScopes": ["transfer:funds"] },
   "personas": { "connection": "Username-Password-Authentication", "emailDomain": "example.com", "list": [...] },
-  "features": { "branding": true, "security": true, "stepUpMfa": true, "personas": true }
+  "features": { "branding": true, "security": true, "stepUpMfa": true, "personas": true, "demoApp": true }
 }
 ```
 
@@ -85,7 +103,9 @@ Progress is sent to `event.callback` as `PATCH {state: update|finish|fail, messa
 - **Build → deploy → bind** – Actions build asynchronously, so the component polls until `built` before deploying and binding.
 - **Sync by default, async optional** – the brief asks for 204 once complete; `RESPONSE_MODE=async` returns immediately and relies on callbacks for long runs.
 - **Security** – optional shared-secret auth (timing-safe compare), secrets redacted from logs, scheme-less `tokenEndpoint` normalised to `https://`, 100 KB body limit.
-- **Minimal dependencies** – Express + native `fetch`; tests use `node:test` and an in-memory mock tenant.
+- **Demo app config travels in the URL** – the component stays stateless and one instance serves every demo; the SPA client is tagged (`client_metadata`) so re-attach updates it and detach finds it.
+- **Public client + PKCE** – no client secret ever reaches the browser; `state` and `nonce` are checked.
+- **Minimal dependencies** – Express + native `fetch`; tests use `node:test` and an in-memory mock tenant whose mock Universal Login executes the real Action code.
 
 ## Notes / assumptions
 
@@ -102,7 +122,8 @@ Progress is sent to `event.callback` as `PATCH {state: update|finish|fail, messa
 src/app.js                 HTTP layer (auth, validation, sync/async)
 src/component.js           orchestration, callbacks, deploymentData + demo script
 src/auth0/managementClient.js  token caching + retrying Management API client
-src/steps/*.js             branding, security, step-up Action, personas
+src/steps/*.js             branding, security, step-up Action, personas, demo app
+public/                    the hosted demo app (/demo-app)
 src/presets/index.js       industry presets
 actions/step-up-mfa.js     the Auth0 Action source deployed to the tenant
 test/                      node:test suites + in-memory mock Auth0

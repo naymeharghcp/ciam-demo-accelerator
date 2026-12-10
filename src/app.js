@@ -1,4 +1,5 @@
 import { timingSafeEqual } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { runComponent } from './component.js';
 import { logger } from './logger.js';
@@ -21,10 +22,14 @@ export function createApp({
   mode = process.env.RESPONSE_MODE || 'sync',
   fetchImpl = fetch,
   pollIntervalMs,
+  publicUrl,
 } = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '100kb' }));
+
+  // Hosted demo app (static SPA) that the 'Demo app' step points sellers at.
+  app.use(express.static(fileURLToPath(new URL('../public', import.meta.url)), { extensions: ['html'] }));
 
   app.get('/health', (_req, res) => res.json({ status: 'ok' }));
 
@@ -34,7 +39,7 @@ export function createApp({
     const errors = validatePayload(req.body);
     if (errors.length) return res.status(400).json({ error: 'invalid_payload', details: errors });
 
-    const run = () => runComponent(req.body, { fetchImpl, pollIntervalMs });
+    const run = () => runComponent(req.body, { fetchImpl, pollIntervalMs, publicUrl });
 
     if (mode === 'async') {
       res.status(204).end();

@@ -27,6 +27,7 @@ export class ManagementClient {
     this.tokenUrl = normaliseUrl(tokenEndpoint);
     const origin = new URL(this.tokenUrl).origin;
     this.baseUrl = `${origin}/api/v2`;
+    this.issuer = origin;
     this.audience = audience || `${origin}/api/v2/`;
     this.domain = new URL(this.tokenUrl).host;
     this.clientId = clientId;

@@ -6,17 +6,25 @@ import { applyBranding } from './steps/branding.js';
 import { applySecurity } from './steps/security.js';
 import { applyStepUpAction, removeStepUpAction } from './steps/stepUpAction.js';
 import { applyPersonas, removePersonas } from './steps/personas.js';
+import { applyDemoApp, removeDemoApp } from './steps/demoApp.js';
 
-function demoScript(settings, personas) {
+export function defaultPublicUrl() {
+  return process.env.PUBLIC_URL || `http://localhost:${process.env.PORT || 3000}`;
+}
+
+function demoScript(settings, personas, demoApp) {
   const byRole = (role) => personas?.users.find((u) => u.role === role)?.email;
   const lines = [];
+  if (demoApp?.loginUrl) lines.push(`Open the demo app: ${demoApp.loginUrl}`);
   if (byRole('customer')) lines.push(`Log in as ${byRole('customer')} - frictionless login, no MFA.`);
-  if (byRole('vip')) lines.push(`Log in as ${byRole('vip')} - high-value user, stepped up to MFA (OTP or passkey).`);
   lines.push(
-    `Request a sensitive scope (${settings.mfa.stepUpScopes.join(' / ')}) as any user - step-up MFA on demand.`,
-    'Show the ID token claim https://demo.okta.com/mfa_reasons to explain why MFA was (or was not) required.',
-    'Try a known-breached password at sign-up - blocked by breached password detection.',
+    demoApp
+      ? `Still as the customer, click the "${settings.mfa.stepUpScopes[0] || 'sensitive action'}" step-up button - MFA on demand for a sensitive action.`
+      : `Request a sensitive scope (${settings.mfa.stepUpScopes.join(' / ')}) as any user - step-up MFA on demand.`,
   );
+  if (byRole('vip')) lines.push(`Log out, then log in as ${byRole('vip')} - high-value user, always stepped up to MFA (OTP or passkey).`);
+  if (demoApp) lines.push('Point at the "Why" card (mfa_reasons claim) to explain why MFA was (or was not) required.');
+  lines.push('Try a known-breached password at sign-up - blocked by breached password detection.');
   return lines;
 }
 
@@ -40,7 +48,10 @@ async function runSteps(steps, reporter, log) {
  * Execute the component for a validated webhook payload.
  * Never throws: the outcome is reported via the callback and returned to the caller.
  */
-export async function runComponent(payload, { fetchImpl = fetch, logger = rootLogger, pollIntervalMs } = {}) {
+export async function runComponent(
+  payload,
+  { fetchImpl = fetch, logger = rootLogger, pollIntervalMs, publicUrl = defaultPublicUrl() } = {},
+) {
   const demo = payload.demonstration.name;
   const log = logger.child({ demonstration: demo, event: payload.event.type });
   const reporter = createReporter(payload.event.callback, { fetchImpl, logger: log });
@@ -60,6 +71,7 @@ export async function runComponent(payload, { fetchImpl = fetch, logger = rootLo
       [
         ['Remove step-up MFA Action', () => removeStepUpAction(client)],
         ['Remove demo personas', () => removePersonas(client, resolveSettings(payload), demo)],
+        ['Remove demo app', () => removeDemoApp(client, demo)],
       ],
       reporter,
       log,
@@ -78,6 +90,7 @@ export async function runComponent(payload, { fetchImpl = fetch, logger = rootLo
     settings.features.security && ['Security policy', () => applySecurity(client, settings)],
     settings.features.stepUpMfa && ['Step-up MFA Action', () => applyStepUpAction(client, settings, { pollIntervalMs })],
     settings.features.personas && ['Demo personas', () => applyPersonas(client, settings, demo)],
+    settings.features.demoApp && ['Demo app', () => applyDemoApp(client, settings, demo, { publicUrl })],
   ].filter(Boolean);
 
   const { results, errors } = await runSteps(steps, reporter, log);
@@ -89,7 +102,8 @@ export async function runComponent(payload, { fetchImpl = fetch, logger = rootLo
     security: results['Security policy'],
     stepUpMfa: results['Step-up MFA Action'],
     personas: results['Demo personas'],
-    demoScript: demoScript(settings, results['Demo personas']),
+    demoApp: results['Demo app'],
+    demoScript: demoScript(settings, results['Demo personas'], results['Demo app']),
     errors,
   };
   const message =

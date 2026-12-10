@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Demo App</title>
+  <link rel="stylesheet" href="/demo-app.css" />
+</head>
+<body>
+  <header>
+    <div class="brand" id="brand">Demo App</div>
+    <nav id="nav"></nav>
+  </header>
+
+  <main>
+    <section id="error" class="card error" hidden></section>
+
+    <section id="unconfigured" class="card" hidden>
+      <h1>Demo app not configured</h1>
+      <p>Open this page using the <code>demoApp.loginUrl</code> returned by the CIAM Demo Accelerator component.</p>
+    </section>
+
+    <section id="welcome" class="card" hidden>
+      <h1 id="welcome-title">Welcome</h1>
+      <p class="muted">Sign in to see adaptive, risk-aware MFA in action.</p>
+      <button id="login" class="primary">Log in</button>
+    </section>
+
+    <section id="profile" hidden>
+      <div class="card">
+        <div class="row">
+          <div>
+            <h1 id="name"></h1>
+            <p class="muted" id="email"></p>
+          </div>
+          <span class="badge" id="role"></span>
+        </div>
+      </div>
+
+      <div class="grid">
+        <div class="card stat">
+          <div class="label">MFA performed this login</div>
+          <div class="value" id="mfa"></div>
+        </div>
+        <div class="card stat">
+          <div class="label">Why (mfa_reasons claim)</div>
+          <ul class="value reasons" id="reasons"></ul>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Sensitive action</h2>
+        <p class="muted">High-value operations ask for MFA on demand, even for customers who logged in without it.</p>
+        <button id="stepup" class="primary"></button>
+      </div>
+
+      <details class="card">
+        <summary>ID token claims</summary>
+        <pre id="claims"></pre>
+      </details>
+    </section>
+  </main>
+
+  <script src="/demo-app.js" type="module"></script>
+</body>
+</html>

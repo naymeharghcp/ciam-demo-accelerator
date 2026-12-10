@@ -23,16 +23,17 @@ export function generatePassword() {
   }
 }
 
-async function resolveConnection(client, name) {
+/** Find the database connection by name, falling back to the first Auth0 database connection. */
+export async function resolveConnection(client, name) {
   const byName = await client.get('/connections', { query: { strategy: 'auth0', name } });
-  if (Array.isArray(byName) && byName.length) return byName[0].name;
+  if (Array.isArray(byName) && byName.length) return byName[0];
   const any = await client.get('/connections', { query: { strategy: 'auth0' } });
-  if (Array.isArray(any) && any.length) return any[0].name;
+  if (Array.isArray(any) && any.length) return any[0];
   throw new Error('no Auth0 database connection found to create personas in');
 }
 
 export async function applyPersonas(client, settings, demoName) {
-  const connection = await resolveConnection(client, settings.personas.connection);
+  const { name: connection } = await resolveConnection(client, settings.personas.connection);
   const users = [];
 
   for (const persona of settings.personas.list) {

@@ -1,0 +1,24 @@
+:root { --brand: #4f46e5; --ink: #1e212a; --muted: #65676e; --bg: #f3f5fa; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif; color: var(--ink); background: var(--bg); }
+header { display: flex; justify-content: space-between; align-items: center; padding: 16px 32px; background: var(--brand); color: #fff; }
+.brand { font-size: 20px; font-weight: 700; }
+nav button { background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.6); }
+main { max-width: 860px; margin: 32px auto; padding: 0 16px; display: grid; gap: 16px; }
+.card { background: #fff; border-radius: 12px; padding: 24px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.error { border-left: 4px solid #d03c38; color: #d03c38; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 16px 0; }
+.row { display: flex; justify-content: space-between; align-items: center; }
+h1 { margin: 0 0 4px; font-size: 26px; }
+h2 { margin: 0 0 4px; font-size: 18px; }
+.muted { color: var(--muted); margin: 4px 0 16px; }
+button { font: inherit; padding: 10px 18px; border-radius: 8px; cursor: pointer; border: 0; }
+button.primary { background: var(--brand); color: #fff; font-weight: 600; }
+.badge { background: var(--brand); color: #fff; padding: 6px 14px; border-radius: 999px; font-weight: 600; text-transform: uppercase; font-size: 12px; letter-spacing: .05em; }
+.stat .label { color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
+.stat .value { font-size: 22px; font-weight: 700; margin-top: 8px; }
+.reasons { list-style: none; padding: 0; margin: 8px 0 0; font-size: 16px; }
+.reasons li { padding: 2px 0; }
+.yes { color: #13a688; } .no { color: var(--muted); }
+pre { white-space: pre-wrap; word-break: break-all; font-size: 12px; }
+summary { cursor: pointer; font-weight: 600; }
