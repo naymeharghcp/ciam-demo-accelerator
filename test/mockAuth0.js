@@ -1,0 +1,178 @@
+import { randomUUID } from 'node:crypto';
+import express from 'express';
+
+/**
+ * In-memory stand-in for an Auth0 tenant + the demo platform callback endpoint.
+ * Implements just the Management API surface this component uses, with the same
+ * shapes/validation quirks that matter (full theme objects, build-then-deploy, binding refs).
+ */
+export function createMockAuth0({ clientId = 'test-client', clientSecret = 'test-secret', rateLimitFirst = [] } = {}) {
+  const state = {
+    tenant: {},
+    branding: {},
+    theme: null,
+    customText: {},
+    factors: {},
+    mfaPolicies: [],
+    attackProtection: {},
+    actions: new Map(),
+    bindings: [{ id: 'bind-existing', display_name: 'Existing demo action', action: { id: 'act-existing', name: 'existing' } }],
+    connections: [{ id: 'con_1', name: 'Username-Password-Authentication', strategy: 'auth0' }],
+    users: new Map(),
+    callbacks: [],
+    requests: [],
+  };
+  const token = `mock-token-${randomUUID()}`;
+  const limited = new Set(rateLimitFirst);
+
+  const app = express();
+  app.use(express.json());
+
+  app.post('/oauth/token', (req, res) => {
+    const { client_id, client_secret, grant_type, audience } = req.body;
+    if (grant_type !== 'client_credentials' || client_id !== clientId || client_secret !== clientSecret) {
+      return res.status(401).json({ error: 'access_denied', error_description: 'Unauthorized' });
+    }
+    res.json({ access_token: token, expires_in: 86400, token_type: 'Bearer', audience });
+  });
+
+  app.patch('/callback/*', (req, res) => {
+    state.callbacks.push({ path: req.path, ...req.body });
+    res.status(204).end();
+  });
+
+  const api = express.Router();
+  api.use((req, res, next) => {
+    if (req.get('authorization') !== `Bearer ${token}`) return res.status(401).json({ message: 'Invalid token' });
+    state.requests.push(`${req.method} ${req.path}`);
+    const key = `${req.method} ${req.path}`;
+    if (limited.has(key)) {
+      limited.delete(key);
+      return res.status(429).set('retry-after', '0').json({ message: 'Too Many Requests' });
+    }
+    next();
+  });
+
+  api.patch('/tenants/settings', (req, res) => res.json(Object.assign(state.tenant, req.body)));
+  api.patch('/branding', (req, res) => res.json(Object.assign(state.branding, req.body)));
+
+  const THEME_KEYS = ['borders', 'colors', 'fonts', 'page_background', 'widget'];
+  const badTheme = (b) => THEME_KEYS.some((k) => !b[k]) || 'themeId' in b;
+  api.get('/branding/themes/default', (_req, res) =>
+    state.theme ? res.json(state.theme) : res.status(404).json({ message: 'theme not found' }),
+  );
+  api.post('/branding/themes', (req, res) => {
+    if (badTheme(req.body)) return res.status(400).json({ message: 'invalid theme' });
+    if (state.theme) return res.status(409).json({ message: 'theme exists' });
+    state.theme = { ...req.body, themeId: 'theme_1' };
+    res.json(state.theme);
+  });
+  api.patch('/branding/themes/:id', (req, res) => {
+    if (badTheme(req.body)) return res.status(400).json({ message: 'invalid theme' });
+    state.theme = { ...req.body, themeId: req.params.id };
+    res.json(state.theme);
+  });
+
+  api.get('/prompts/login/custom-text/en', (_req, res) => res.json(state.customText));
+  api.put('/prompts/login/custom-text/en', (req, res) => res.json((state.customText = req.body)));
+
+  api.put('/guardian/factors/:name', (req, res) => res.json((state.factors[req.params.name] = req.body)));
+  api.put('/guardian/policies', (req, res) => res.json((state.mfaPolicies = req.body)));
+  api.patch('/attack-protection/:name', (req, res) => res.json((state.attackProtection[req.params.name] = req.body)));
+
+  api.get('/actions/actions', (req, res) => {
+    const actions = [...state.actions.values()].filter((a) => !req.query.actionName || a.name === req.query.actionName);
+    res.json({ actions, total: actions.length });
+  });
+  api.post('/actions/actions', (req, res) => {
+    const action = { id: randomUUID(), ...req.body, status: 'pending', deployed: false };
+    state.actions.set(action.id, action);
+    res.status(201).json(action);
+  });
+  api.get('/actions/actions/:id', (req, res) => {
+    const a = state.actions.get(req.params.id);
+    if (!a) return res.status(404).json({ message: 'not found' });
+    const snapshot = { ...a };
+    if (a.status !== 'built') a.status = 'built'; // builds "complete" after first poll
+    res.json(snapshot);
+  });
+  api.patch('/actions/actions/:id', (req, res) => {
+    const a = state.actions.get(req.params.id);
+    if (!a) return res.status(404).json({ message: 'not found' });
+    Object.assign(a, req.body, { status: 'pending' });
+    res.json(a);
+  });
+  api.post('/actions/actions/:id/deploy', (req, res) => {
+    const a = state.actions.get(req.params.id);
+    if (!a || a.status !== 'built') return res.status(400).json({ message: 'action not built' });
+    a.deployed = true;
+    res.json({ id: randomUUID(), action_id: a.id, deployed: true });
+  });
+  api.delete('/actions/actions/:id', (req, res) => {
+    state.actions.delete(req.params.id);
+    res.status(204).end();
+  });
+
+  api.get('/actions/triggers/post-login/bindings', (_req, res) => res.json({ bindings: state.bindings }));
+  api.patch('/actions/triggers/post-login/bindings', (req, res) => {
+    const next = [];
+    for (const { ref, display_name } of req.body.bindings) {
+      if (ref.type === 'binding_id') {
+        const b = state.bindings.find((x) => x.id === ref.value);
+        if (!b) return res.status(400).json({ message: `unknown binding ${ref.value}` });
+        next.push(b);
+      } else if (ref.type === 'action_id') {
+        const a = state.actions.get(ref.value);
+        if (!a?.deployed) return res.status(400).json({ message: 'action must be deployed' });
+        next.push({ id: randomUUID(), display_name, action: { id: a.id, name: a.name } });
+      } else return res.status(400).json({ message: 'unsupported ref' });
+    }
+    state.bindings = next;
+    res.json({ bindings: next });
+  });
+
+  api.get('/connections', (req, res) =>
+    res.json(
+      state.connections.filter(
+        (c) => (!req.query.strategy || c.strategy === req.query.strategy) && (!req.query.name || c.name === req.query.name),
+      ),
+    ),
+  );
+
+  api.post('/users', (req, res) => {
+    const exists = [...state.users.values()].find((u) => u.email === req.body.email);
+    if (exists) return res.status(409).json({ message: 'The user already exists.' });
+    const user = { user_id: `auth0|${randomUUID()}`, ...req.body };
+    state.users.set(user.user_id, user);
+    res.status(201).json(user);
+  });
+  api.get('/users-by-email', (req, res) => res.json([...state.users.values()].filter((u) => u.email === req.query.email)));
+  api.patch('/users/:id', (req, res) => {
+    const u = state.users.get(req.params.id);
+    if (!u) return res.status(404).json({ message: 'not found' });
+    res.json(Object.assign(u, req.body));
+  });
+  api.get('/users', (req, res) => {
+    const m = /app_metadata\.demo_component:"([^"]+)"/.exec(req.query.q || '');
+    res.json([...state.users.values()].filter((u) => !m || u.app_metadata?.demo_component === m[1]));
+  });
+  api.delete('/users/:id', (req, res) => {
+    state.users.delete(req.params.id);
+    res.status(204).end();
+  });
+
+  app.use('/api/v2', api);
+
+  return {
+    app,
+    state,
+    listen(port = 0) {
+      return new Promise((resolve) => {
+        const server = app.listen(port, '127.0.0.1', () => {
+          const url = `http://127.0.0.1:${server.address().port}`;
+          resolve({ server, url, close: () => new Promise((r) => server.close(r)) });
+        });
+      });
+    },
+  };
+}

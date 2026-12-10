@@ -1,0 +1,22 @@
+{
+  "name": "ciam-demo-accelerator",
+  "version": "1.0.0",
+  "description": "Okta demo platform component: turns a blank Auth0 tenant into an industry-themed, secure-by-default CIAM demo via the Auth0 Management API.",
+  "type": "module",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/server.js",
+    "dev": "node --env-file-if-exists=.env --watch src/server.js",
+    "test": "node --test test/*.test.js",
+    "mock:auth0": "node scripts/mock-auth0.js",
+    "demo:attach": "node scripts/send-webhook.js sample/attach.json",
+    "demo:detach": "node scripts/send-webhook.js sample/detach.json"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "express": "^4.22.3"
+  }
+}

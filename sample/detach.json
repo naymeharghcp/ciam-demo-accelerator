@@ -1,0 +1,26 @@
+{
+  "event": {
+    "type": "detach",
+    "callback": "http://localhost:4000/callback/demonstration/my-awesome-demo/lifecycle/c766c3a6-f934-45fe-a1bb-4183f22e027d"
+  },
+  "demonstration": {
+    "name": "my-awesome-demo",
+    "owner": "maurice.moss@atko.com"
+  },
+  "idp": {
+    "name": "my-awesome-idp",
+    "type": "customer-identity",
+    "state": "active",
+    "variant": "production",
+    "source": "provisioned",
+    "management_credentials": {
+      "tokenEndpoint": "http://localhost:4000/oauth/token",
+      "clientId": "test-client",
+      "clientSecret": "test-secret"
+    }
+  },
+  "component": {
+    "version": "1.0.0",
+    "settings": {}
+  }
+}
