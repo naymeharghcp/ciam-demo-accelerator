@@ -27,7 +27,8 @@ export function resolveSettings(payload) {
     brand: {
       name: brandName,
       tagline: s.tagline || preset.tagline,
-      logoUrl: s.logoUrl || '',
+      // Auth0 only accepts https logo URLs; a bad value would fail the whole branding step.
+      logoUrl: /^https:\/\/\S+$/i.test(s.logoUrl || '') ? s.logoUrl : '',
       supportEmail: s.supportEmail || payload.demonstration.owner,
       primaryColor: pick(s.primaryColor, preset.colors.primary),
       backgroundColor: pick(s.backgroundColor, preset.colors.background),

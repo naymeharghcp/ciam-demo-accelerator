@@ -27,6 +27,9 @@ export async function applySecurity(client, settings) {
 
   if (settings.mfa.mode === 'always') {
     await attempt('mfa-policy:all-applications', () => client.put('/guardian/policies', ['all-applications']));
+  } else {
+    // A tenant-wide policy would challenge everyone and defeat the step-up story.
+    await attempt('mfa-policy:step-up-only', () => client.put('/guardian/policies', []));
   }
 
   await attempt('attack-protection:breached-passwords', () =>
@@ -34,6 +37,7 @@ export async function applySecurity(client, settings) {
       enabled: true,
       shields: ['block', 'user_notification'],
       method: 'standard',
+      stage: { 'pre-user-registration': { shields: ['block'] } },
     }),
   );
   await attempt('attack-protection:brute-force', () =>

@@ -59,7 +59,7 @@ export async function runComponent(payload, { fetchImpl = fetch, logger = rootLo
     const { results, errors } = await runSteps(
       [
         ['Remove step-up MFA Action', () => removeStepUpAction(client)],
-        ['Remove demo personas', () => removePersonas(client)],
+        ['Remove demo personas', () => removePersonas(client, resolveSettings(payload), demo)],
       ],
       reporter,
       log,

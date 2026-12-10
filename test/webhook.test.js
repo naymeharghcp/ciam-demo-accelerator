@@ -54,6 +54,7 @@ describe('webhook', () => {
   });
 
   it('attach builds a branded, secured demo and returns 204', async () => {
+    mock.state.mfaPolicies = ['all-applications'];
     const res = await app.post(payload(mockSrv.url, 'attach', { preset: 'finserv', brandName: 'Northwind Bank' }));
     assert.equal(res.status, 204);
     const s = mock.state;
@@ -65,7 +66,8 @@ describe('webhook', () => {
 
     assert.deepEqual(s.factors.otp, { enabled: true });
     assert.equal(s.attackProtection['breached-password-detection'].enabled, true);
-    assert.deepEqual(s.mfaPolicies, [], 'step-up mode must not force tenant-wide MFA');
+    assert.deepEqual(s.mfaPolicies, [], 'step-up mode must clear tenant-wide MFA');
+    assert.deepEqual(s.attackProtection['breached-password-detection'].stage['pre-user-registration'].shields, ['block']);
 
     const [action] = [...s.actions.values()];
     assert.equal(action.name, ACTION_NAME);
@@ -115,6 +117,25 @@ describe('webhook', () => {
     assert.deepEqual(mock.state.bindings.map((b) => b.id), ['bind-existing']);
     assert.equal(mock.state.users.size, 0);
     assert.equal(mock.state.callbacks.at(-1).state, 'finish');
+    await mockSrv.close();
+  });
+
+  it('preserves every existing binding across pages and only removes its own on detach', async () => {
+    await mockSrv.close();
+    mock = createMockAuth0({ existingBindings: 60 });
+    mockSrv = await mock.listen();
+    await app.post(payload(mockSrv.url));
+    assert.equal(mock.state.bindings.length, 61);
+    assert.equal(mock.state.bindings.at(-1).action.name, ACTION_NAME);
+    await app.post(payload(mockSrv.url, 'detach'));
+    assert.equal(mock.state.bindings.length, 60);
+    await mockSrv.close();
+  });
+
+  it('ignores non-https logo URLs instead of failing branding', async () => {
+    await app.post(payload(mockSrv.url, 'attach', { logoUrl: 'http://insecure.example/logo.png' }));
+    assert.equal(mock.state.theme.widget.logo_url, '');
+    assert.equal(mock.state.callbacks.at(-1).deploymentData.errors.length, 0);
     await mockSrv.close();
   });
 

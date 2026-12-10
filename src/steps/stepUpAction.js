@@ -18,6 +18,17 @@ async function findAction(client) {
   return (res?.actions || []).find((a) => a.name === ACTION_NAME);
 }
 
+// PATCH bindings replaces the full list, so we must read *every* page first.
+async function getAllBindings(client) {
+  const all = [];
+  for (let page = 0; ; page++) {
+    const res = await client.get(`/actions/triggers/${TRIGGER}/bindings`, { query: { page, per_page: 50 } });
+    const batch = res?.bindings || [];
+    all.push(...batch);
+    if (batch.length < 50 || (res.total !== undefined && all.length >= res.total)) return all;
+  }
+}
+
 async function waitUntilBuilt(client, id, { timeoutMs = 30_000, intervalMs = 1000 } = {}) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
@@ -51,7 +62,7 @@ export async function applyStepUpAction(client, settings, { pollIntervalMs } = {
   await waitUntilBuilt(client, action.id, { intervalMs: pollIntervalMs });
   await client.post(`/actions/actions/${action.id}/deploy`);
 
-  const { bindings = [] } = (await client.get(`/actions/triggers/${TRIGGER}/bindings`)) || {};
+  const bindings = await getAllBindings(client);
   const alreadyBound = bindings.some((b) => b.action?.id === action.id);
   if (!alreadyBound) {
     await client.patch(`/actions/triggers/${TRIGGER}/bindings`, {
@@ -75,7 +86,7 @@ export async function removeStepUpAction(client) {
   const action = await findAction(client);
   if (!action) return { removed: false };
 
-  const { bindings = [] } = (await client.get(`/actions/triggers/${TRIGGER}/bindings`)) || {};
+  const bindings = await getAllBindings(client);
   const remaining = bindings.filter((b) => b.action?.id !== action.id);
   if (remaining.length !== bindings.length) {
     await client.patch(`/actions/triggers/${TRIGGER}/bindings`, {

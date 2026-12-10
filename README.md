@@ -8,7 +8,7 @@ A technical seller picks a vertical (`finserv`, `retail`, `healthcare`, `generic
 | Area (brief option) | What the component configures via the Auth0 Management API |
 | --- | --- |
 | **Customised appearance** | Tenant name/logo/support email, branding colours, Universal Login theme, login screen copy |
-| **Policy configuration** | OTP + passkey (WebAuthn platform) MFA factors, breached password detection, brute-force protection, suspicious IP throttling |
+| **Policy configuration** | OTP + passkey (WebAuthn platform) MFA factors, breached password detection (login + sign-up), brute-force protection, suspicious IP throttling |
 | **Adaptive step-up MFA** | A deployed and bound post-login **Action** that asks for MFA only for VIP/admin users, sensitive scopes (e.g. `transfer:funds`), app-requested MFA, or low-confidence risk. It adds an `mfa_reasons` claim so the demo can show *why* |
 | **Demo personas** | Seeded users (customer / VIP / admin) whose credentials and a short **demo script** are returned in `deploymentData` |
 
@@ -18,7 +18,7 @@ A technical seller picks a vertical (`finserv`, `retail`, `healthcare`, `generic
 
 ```bash
 npm install
-npm test                 # 13 tests: webhook, idempotency, detach, retries, auth, Action logic
+npm test                 # 15 tests: webhook, idempotency, detach, pagination, retries, auth, Action logic
 
 npm run mock:auth0       # terminal 1: mock Auth0 tenant + callback receiver on :4000
 npm start                # terminal 2: component on :3000
@@ -80,7 +80,7 @@ Progress is sent to `event.callback` as `PATCH {state: update|finish|fail, messa
 
 - **Settings-driven presets** – an empty `settings: {}` still produces a full demo; sellers configure with one value, power users can override anything.
 - **Idempotent** – replaying `attach` updates the same Action, doesn't duplicate bindings, and rotates persona passwords instead of failing on `409`.
-- **Non-destructive** – `PATCH /actions/triggers/post-login/bindings` replaces the entire list, so existing bindings are re-sent by `binding_id`; existing theme and custom text are merged, not overwritten.
+- **Non-destructive** – `PATCH /actions/triggers/post-login/bindings` replaces the entire list, so *all* pages of existing bindings are read and re-sent by `binding_id`; existing theme and custom text are merged, not overwritten.
 - **Resilient** – each step is independent; plan-dependent features (e.g. breached password detection) become warnings rather than failing the whole demo. Management API calls retry on `429`/`5xx` honouring `x-ratelimit-reset`/`retry-after`.
 - **Build → deploy → bind** – Actions build asynchronously, so the component polls until `built` before deploying and binding.
 - **Sync by default, async optional** – the brief asks for 204 once complete; `RESPONSE_MODE=async` returns immediately and relies on callbacks for long runs.
@@ -91,6 +91,9 @@ Progress is sent to `event.callback` as `PATCH {state: update|finish|fail, messa
 
 - The example payload in the brief contains smart quotes and a trailing comma; the component expects valid JSON.
 - Persona passwords are returned in `deploymentData` so the seller can log in straight away – acceptable for demo tenants, would be replaced by a secrets store in production.
+- In `step-up` mode the tenant MFA policy is set to "never" so the Action decides; use `mfa.mode: "always"` to force MFA everywhere.
+- The Management API audience is derived from the token endpoint host; pass `management_credentials.audience` if the platform ever uses a custom domain.
+- `detach` finds personas by email (immediately consistent) plus a tagged user search scoped to the demonstration.
 - `detach` intentionally keeps branding and attack protection (harmless, and may be shared with other components).
 
 ## Project layout

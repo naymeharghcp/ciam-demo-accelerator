@@ -16,8 +16,11 @@ export function personaEmail(persona, demoName, domain) {
 }
 
 export function generatePassword() {
-  // Meets Auth0 "excellent" policy: length, upper, lower, digit, special.
-  return `Demo-${randomBytes(12).toString('base64url')}-7a!`;
+  // Meets Auth0 "excellent" policy: length, upper, lower, digit, special, no 3 identical chars in a row.
+  for (;;) {
+    const pwd = `Demo-${randomBytes(12).toString('base64url')}-7a!`;
+    if (!/(.)\1\1/.test(pwd)) return pwd;
+  }
 }
 
 async function resolveConnection(client, name) {
@@ -68,11 +71,28 @@ export async function applyPersonas(client, settings, demoName) {
   return { connection, users };
 }
 
-export async function removePersonas(client) {
+/**
+ * Delete personas for this demonstration. Lookup by email is immediately consistent
+ * (user search is not), so a detach straight after attach still finds them; the tagged
+ * search catches personas created with different settings.
+ */
+export async function removePersonas(client, settings, demoName) {
+  const ids = new Set();
+  for (const persona of settings.personas.list) {
+    const email = personaEmail(persona, demoName, settings.personas.emailDomain);
+    const matches = (await client.get('/users-by-email', { query: { email } })) || [];
+    matches.filter((u) => u.app_metadata?.demo_component === COMPONENT_TAG).forEach((u) => ids.add(u.user_id));
+  }
+
   const found = await client.get('/users', {
-    query: { q: `app_metadata.demo_component:"${COMPONENT_TAG}"`, search_engine: 'v3', per_page: '100' },
+    query: {
+      q: `app_metadata.demo_component:"${COMPONENT_TAG}" AND app_metadata.demonstration:"${demoName}"`,
+      search_engine: 'v3',
+      per_page: '100',
+    },
   });
-  const users = Array.isArray(found) ? found : found?.users || [];
-  for (const u of users) await client.delete(`/users/${encodeURIComponent(u.user_id)}`);
-  return { removed: users.length };
+  (Array.isArray(found) ? found : found?.users || []).forEach((u) => ids.add(u.user_id));
+
+  for (const id of ids) await client.delete(`/users/${encodeURIComponent(id)}`);
+  return { removed: ids.size };
 }

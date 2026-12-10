@@ -6,7 +6,12 @@ import express from 'express';
  * Implements just the Management API surface this component uses, with the same
  * shapes/validation quirks that matter (full theme objects, build-then-deploy, binding refs).
  */
-export function createMockAuth0({ clientId = 'test-client', clientSecret = 'test-secret', rateLimitFirst = [] } = {}) {
+export function createMockAuth0({
+  clientId = 'test-client',
+  clientSecret = 'test-secret',
+  rateLimitFirst = [],
+  existingBindings = 1,
+} = {}) {
   const state = {
     tenant: {},
     branding: {},
@@ -16,7 +21,11 @@ export function createMockAuth0({ clientId = 'test-client', clientSecret = 'test
     mfaPolicies: [],
     attackProtection: {},
     actions: new Map(),
-    bindings: [{ id: 'bind-existing', display_name: 'Existing demo action', action: { id: 'act-existing', name: 'existing' } }],
+    bindings: Array.from({ length: existingBindings }, (_, i) => ({
+      id: i ? `bind-existing-${i}` : 'bind-existing',
+      display_name: 'Existing demo action',
+      action: { id: `act-existing-${i}`, name: i ? `existing-${i}` : 'existing' },
+    })),
     connections: [{ id: 'con_1', name: 'Username-Password-Authentication', strategy: 'auth0' }],
     users: new Map(),
     callbacks: [],
@@ -113,7 +122,11 @@ export function createMockAuth0({ clientId = 'test-client', clientSecret = 'test
     res.status(204).end();
   });
 
-  api.get('/actions/triggers/post-login/bindings', (_req, res) => res.json({ bindings: state.bindings }));
+  api.get('/actions/triggers/post-login/bindings', (req, res) => {
+    const perPage = Number(req.query.per_page) || 20; // Auth0 paginates bindings
+    const page = Number(req.query.page) || 0;
+    res.json({ bindings: state.bindings.slice(page * perPage, (page + 1) * perPage), total: state.bindings.length, page, per_page: perPage });
+  });
   api.patch('/actions/triggers/post-login/bindings', (req, res) => {
     const next = [];
     for (const { ref, display_name } of req.body.bindings) {
@@ -153,8 +166,14 @@ export function createMockAuth0({ clientId = 'test-client', clientSecret = 'test
     res.json(Object.assign(u, req.body));
   });
   api.get('/users', (req, res) => {
-    const m = /app_metadata\.demo_component:"([^"]+)"/.exec(req.query.q || '');
-    res.json([...state.users.values()].filter((u) => !m || u.app_metadata?.demo_component === m[1]));
+    const q = req.query.q || '';
+    const tag = /app_metadata\.demo_component:"([^"]+)"/.exec(q)?.[1];
+    const demo = /app_metadata\.demonstration:"([^"]+)"/.exec(q)?.[1];
+    res.json(
+      [...state.users.values()].filter(
+        (u) => (!tag || u.app_metadata?.demo_component === tag) && (!demo || u.app_metadata?.demonstration === demo),
+      ),
+    );
   });
   api.delete('/users/:id', (req, res) => {
     state.users.delete(req.params.id);
