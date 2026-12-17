@@ -15,6 +15,8 @@ A technical seller picks a vertical (`finserv`, `retail`, `healthcare`, `generic
 
 `detach` removes what the component created (Action, binding, personas, demo app client) and leaves the rest of the demo alone.
 
+**Demo video:** [ciam-demo-accelerator-demo.mp4](https://github.com/naymeharghcp/ciam-demo-accelerator/releases/download/v1.0.0/ciam-demo-accelerator-demo.mp4) (about 1 minute; attach webhook, then customer, step-up and VIP flows against the mock tenant)
+
 ## The demo app (`/demo-app`)
 
 The component hosts a small vanilla-JS app at `/demo-app` (`public/`). The login URL carries everything it
